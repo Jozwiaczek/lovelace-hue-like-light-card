@@ -1,6 +1,6 @@
 import { HueLikeLightCardConfig } from '../src/types/config';
 import { Consts } from '../src/types/consts';
-import { HueLikeLightCardConfigInterface, KnownIconSize, SceneConfig, SceneGroup, SceneProvider } from '../src/types/types-config';
+import { HueLikeLightCardConfigInterface, KnownIconSize, SceneConfig, SceneGroup, SceneProvider, SliderType } from '../src/types/types-config';
 
 describe('Config parse', () => {
     it('parse default config', () => {
@@ -15,6 +15,21 @@ describe('Config parse', () => {
 
         expect(config.iconSize).toBe(Consts.IconSize[KnownIconSize.Original]);
         expect(config.sceneProvider).toStrictEqual([SceneProvider.HaScenes]);
+    });
+
+    it('parse hueScreenSlider inherits slider when unset', () => {
+        expect(new HueLikeLightCardConfig({ entity: 'light.test' }).hueScreenSlider).toBe(SliderType.Default);
+        expect(new HueLikeLightCardConfig({ entity: 'light.test', slider: 'none' }).hueScreenSlider).toBe(SliderType.None);
+        expect(new HueLikeLightCardConfig({ entity: 'light.test', slider: 'hue' }).hueScreenSlider).toBe(SliderType.Hue);
+    });
+
+    it('parse explicit hueScreenSlider', () => {
+        const config = new HueLikeLightCardConfig({ entity: 'light.test', slider: 'none', hueScreenSlider: 'hue' });
+        expect(config.slider).toBe(SliderType.None);
+        expect(config.hueScreenSlider).toBe(SliderType.Hue);
+
+        expect(new HueLikeLightCardConfig({ entity: 'light.test', slider: 'hue', hueScreenSlider: 'none' }).hueScreenSlider).toBe(SliderType.None);
+        expect(() => new HueLikeLightCardConfig({ entity: 'light.test', hueScreenSlider: 'bogus' })).toThrow();
     });
 
     it('parse sceneProvider', () => {

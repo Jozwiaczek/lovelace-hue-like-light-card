@@ -235,6 +235,7 @@ export class HueLikeLightCard extends IdLitElement implements LovelaceCard {
 
     public static override styles = [
         ViewUtils.SwitchStyles,
+        ViewUtils.HueSliderStyles,
         css`
     ha-card
     {
@@ -315,6 +316,11 @@ export class HueLikeLightCard extends IdLitElement implements LovelaceCard {
     .brightness-slider
     {
         width:100%;
+    }
+    input.brightness-slider
+    {
+        width: calc(100% - 2 * var(--hue-card-margin));
+        margin: 0 var(--hue-card-margin) calc(var(--hue-card-margin) / 2);
     }
     ha-slider.brightness-slider
     {
@@ -487,7 +493,7 @@ export class HueLikeLightCard extends IdLitElement implements LovelaceCard {
                 </div>
                 ${showSwitch ? ViewUtils.createSwitch(this._ctrl, this.onChangeHandler, this._config.switchOnScene) : nothing}
             </div>
-            ${ViewUtils.createSlider(this._ctrl, this._config, this.onChangeHandler, this._sliderSession)}
+            ${ViewUtils.createSlider(this._ctrl, this._config, this._config.slider, this.onChangeHandler, this._sliderSession)}
         </ha-card>`;
     }
 

@@ -466,6 +466,7 @@ export class HueDialog extends IdLitElement {
         return [
             HueDialog.haStyleDialog,
             ViewUtils.SwitchStyles,
+            ViewUtils.HueSliderStyles,
             css`
     /* hiding controls when light detail is open */
     .detail-hide {
@@ -512,6 +513,10 @@ export class HueDialog extends IdLitElement {
     }
     .hue-heading .brightness-slider {
         width: 100%;
+    }
+    .hue-heading input.brightness-slider {
+        width: calc(100% - 36px);
+        margin: 4px 18px 6px;
     }
     .hue-heading ha-slider.brightness-slider {
         width: calc(100% - 36px);
@@ -997,7 +1002,7 @@ export class HueDialog extends IdLitElement {
             <div slot="actionItems">
               ${ViewUtils.createSwitch(this._ctrl, this.onChangeHandler, this._config.switchOnScene)}
             </div>
-            ${ViewUtils.createSlider(this._ctrl, this._config, this.onChangeHandler, this._sliderSession)}
+            ${ViewUtils.createSlider(this._ctrl, this._config, this._config.hueScreenSlider, this.onChangeHandler, this._sliderSession)}
           </ha-dialog-header>
           <div class="${classMap({
             'content': true,

@@ -26,6 +26,79 @@ export class ViewUtils {
     `;
 
     /**
+     * Styles for the Hue-app like slider (SliderType.Hue) - compose them into the styles of every element that renders createSlider.
+     * Fill is a background on the track sized by --hue-slider-fill (0-1), set on render and on every input event.
+     */
+    public static readonly HueSliderStyles = css`
+    input.hue-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        display: block;
+        box-sizing: border-box;
+        height: var(--hue-slider-height, 28px);
+        padding: 0;
+        background: transparent;
+        cursor: pointer;
+        /* vertical scroll on phones must not move the slider */
+        touch-action: pan-y;
+        --hue-slider-track-height: 8px;
+        --hue-slider-thumb-size: 24px;
+        --hue-slider-track: rgba(127, 127, 127, 0.35);
+        --hue-slider-fill-gradient: linear-gradient(to right, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.75));
+        --hue-slider-track-bg:
+            var(--hue-slider-fill-gradient) 0 0 / calc(var(--hue-slider-thumb-size) / 2 + (100% - var(--hue-slider-thumb-size)) * var(--hue-slider-fill, 0)) 100% no-repeat,
+            var(--hue-slider-track);
+    }
+    input.hue-slider:focus {
+        outline: none;
+    }
+    input.hue-slider:focus-visible::-webkit-slider-thumb {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 2px;
+    }
+    input.hue-slider::-webkit-slider-runnable-track {
+        height: var(--hue-slider-track-height);
+        border-radius: var(--hue-slider-track-height);
+        background: var(--hue-slider-track-bg);
+    }
+    input.hue-slider::-moz-range-track {
+        height: var(--hue-slider-track-height);
+        border-radius: var(--hue-slider-track-height);
+        background: var(--hue-slider-track-bg);
+    }
+    input.hue-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: var(--hue-slider-thumb-size);
+        height: var(--hue-slider-thumb-size);
+        margin-top: calc((var(--hue-slider-track-height) - var(--hue-slider-thumb-size)) / 2);
+        border: none;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+    input.hue-slider::-moz-range-thumb {
+        width: var(--hue-slider-thumb-size);
+        height: var(--hue-slider-thumb-size);
+        border: none;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+    /* lights off (or unavailable): only the gray track, like in the Hue app */
+    input.hue-slider:disabled {
+        cursor: default;
+        --hue-slider-track-bg: var(--hue-slider-track);
+    }
+    input.hue-slider:disabled::-webkit-slider-thumb {
+        opacity: 0;
+    }
+    input.hue-slider:disabled::-moz-range-thumb {
+        opacity: 0;
+    }
+    `;
+
+    /**
      * Creates switch for given ILightContainer.
      * @param onChange Be careful - this function is called on different scope, better pack your function to arrow call.
      */
@@ -45,13 +118,14 @@ export class ViewUtils {
 
     /**
      * Creates slider for given ILightContainer and config.
+     * @param sliderType Which slider to render (the card uses config.slider, the Hue screen config.hueScreenSlider).
      * @param onChange Be careful - this function is called on different scope, better pack your function to arrow call.
      * @param session Live updates of brightness while sliding - owned by the rendering element (it must stop it on teardown).
      */
-    public static createSlider(ctrl: ILightContainer, config: HueLikeLightCardConfig, onChange: Action, session: LiveUpdateSession<number>) {
+    public static createSlider(ctrl: ILightContainer, config: HueLikeLightCardConfig, sliderType: SliderType, onChange: Action, session: LiveUpdateSession<number>) {
 
         // If the controller doesn't support brightness change or slider is disabled, the slider will not be created
-        if (!ctrl.features.brightness || config.slider === SliderType.None)
+        if (!ctrl.features.brightness || sliderType === SliderType.None)
             return nothing;
 
         const min = config.allowZero ? 0 : 1;
@@ -59,7 +133,22 @@ export class ViewUtils {
         const step = 1;
         const value = session.pinnedValue ?? ctrl.brightnessValue;
 
-        if (config.slider === SliderType.Mushroom) {
+        if (sliderType === SliderType.Hue) {
+            return html`
+            <input type="range"
+                class="brightness-slider hue-slider"
+                .min=${min.toString()}
+                .max=${max.toString()}
+                .step=${step.toString()}
+                .disabled=${config.allowZero ? ctrl.isUnavailable() : ctrl.isOff()}
+                .value=${value.toString()}
+                style=${styleMap({ '--hue-slider-fill': ViewUtils.getHueSliderFill(value, min, max) })}
+                @input=${(ev: Event) => ViewUtils.hueSliderSliding(ev, ctrl, session, min, max)}
+                @change=${(ev: Event) => ViewUtils.sliderChanged(ev, ctrl, onChange, session)}
+            />`;
+        }
+
+        if (sliderType === SliderType.Mushroom) {
             return html`
                 <${unsafeStatic(HueMushroomSliderContainer.ElementName)}
                     class="brightness-slider"
@@ -85,6 +174,21 @@ export class ViewUtils {
             @input=${(ev: Event) => ViewUtils.sliderSliding(ev, ctrl, session)}
             @change=${(ev: Event) => ViewUtils.sliderChanged(ev, ctrl, onChange, session)}
         ></ha-slider>`;
+    }
+
+    /**
+     * @returns Fill ratio (0-1) of the Hue slider track for given value.
+     */
+    public static getHueSliderFill(value: number, min: number, max: number): string {
+        const ratio = max > min ? (value - min) / (max - min) : 0;
+        return Math.min(1, Math.max(0, ratio)).toString();
+    }
+
+    /** Moves the Hue slider fill together with the thumb (before Lit re-renders), then slides as other sliders. */
+    private static hueSliderSliding(ev: Event, ctrl: ILightContainer, session: LiveUpdateSession<number>, min: number, max: number) {
+        const target = ev.target as HTMLInputElement | null;
+        target?.style.setProperty('--hue-slider-fill', ViewUtils.getHueSliderFill(parseInt(target.value), min, max));
+        ViewUtils.sliderSliding(ev, ctrl, session);
     }
 
     /**

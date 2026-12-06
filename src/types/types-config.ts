@@ -15,7 +15,8 @@ export enum KnownIconSize {
 export enum SliderType {
     Default = 'default',
     None = 'none',
-    Mushroom = 'mushroom'
+    Mushroom = 'mushroom',
+    Hue = 'hue'
 }
 
 export enum ClickAction {
@@ -277,6 +278,7 @@ export interface HueLikeLightCardConfigInterface extends HueLikeLightCardEntityC
     readonly showSwitch?: boolean;
     readonly switchOnScene?: string;
     readonly slider?: string | SliderType;
+    readonly hueScreenSlider?: string | SliderType;
     readonly scenes?: (string | SceneConfig)[];
     readonly sceneOrder?: SceneOrder;
     readonly sceneProvider?: MaybeArray<string | SceneProvider>;

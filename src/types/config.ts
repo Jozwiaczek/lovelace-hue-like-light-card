@@ -110,6 +110,8 @@ export class HueLikeLightCardConfig extends HueLikeLightCardEntityConfig impleme
         this.showSwitch = HueLikeLightCardConfig.getBoolean(plainConfig.showSwitch, true);
         this.switchOnScene = plainConfig.switchOnScene;
         this.slider = HueLikeLightCardConfig.getSliderType(plainConfig.slider);
+        // empty hueScreenSlider inherits slider (getSliderType would return Default)
+        this.hueScreenSlider = plainConfig.hueScreenSlider ? HueLikeLightCardConfig.getSliderType(plainConfig.hueScreenSlider) : this.slider;
         this._scenes = HueLikeLightCardConfig.getScenesArray(plainConfig.scenes);
         this.sceneOrder = HueLikeLightCardConfig.getSceneOrder(plainConfig.sceneOrder);
         this.sceneProvider = HueLikeLightCardConfig.getSceneProviders(plainConfig.sceneProvider);
@@ -312,6 +314,7 @@ export class HueLikeLightCardConfig extends HueLikeLightCardEntityConfig impleme
     public readonly showSwitch: boolean;
     public readonly switchOnScene?: string;
     public readonly slider: SliderType;
+    public readonly hueScreenSlider: SliderType;
     public get scenes() {
         return this._scenes || [];
     }

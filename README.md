@@ -180,6 +180,14 @@ Some of these options may not be in the latest version. Please always check the 
     <td>You can choose between diferent sliders or hide the slider.</td>
   </tr>
   <tr>
+    <td><code>hueScreenSlider</code></td>
+    <td><a href="#slider-type">Slider type</a></td>
+    <td>no</td>
+    <td>fork</td>
+    <td>value of <code>slider</code></td>
+    <td>Slider in the <a href="#hue-screen">Hue Screen</a> header. Use e.g. <code>slider: none</code> with <code>hueScreenSlider: hue</code> to control brightness only in the Hue Screen.</td>
+  </tr>
+  <tr>
     <td><code>scenes</code></td>
     <td>list of <a href="#scenes-configuration">Scenes</a><br/>OR empty list <code>[]</code></td>
     <td>no</td>
@@ -481,6 +489,9 @@ You can set slider to on of following options:
 - `default` - will use default slider
 - `none` - will hide the slider entirely (same state, as if the light does not have brightness control)
 - `mushroom` - will use [Mushroom slider](https://github.com/piitaya/lovelace-mushroom).
+- `hue` - thin track with a white thumb, like in the Philips Hue app (track size and colors via `--hue-slider-*` CSS variables).
+
+The card uses `slider`, the [Hue Screen](#hue-screen) uses `hueScreenSlider` (same value as `slider` when not set).
 
 ### Mushroom slider
 [Mushroom](https://github.com/piitaya/lovelace-mushroom) must be installed for this option to work.
