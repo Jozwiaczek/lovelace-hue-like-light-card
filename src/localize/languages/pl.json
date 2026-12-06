@@ -4,6 +4,8 @@
   "card.description.oneLightOn": "1 światło jest włączone",
   "card.description.someLightsAreOn": "Zapalone światła %s",
   "dialog.lights": "Światła",
+  "dialog.renameGroup": "Zmień nazwę grupy",
+  "dialog.renameGroupFailed": "Nie udało się zmienić nazwy grupy",
   "dialog.scenes": "Moje sceny",
   "effects.candle": "Świeca",
   "effects.fireplace": "Kominek",

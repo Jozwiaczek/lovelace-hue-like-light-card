@@ -4,6 +4,8 @@
   "card.description.oneLightOn": "1 light is on",
   "card.description.someLightsAreOn": "%s lights are on",
   "dialog.lights": "Lights",
+  "dialog.renameGroup": "Rename group",
+  "dialog.renameGroupFailed": "The group could not be renamed",
   "dialog.scenes": "My scenes",
   "effects.candle": "Candle",
   "effects.fireplace": "Fireplace",

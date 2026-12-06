@@ -6,7 +6,7 @@ import { HomeAssistant } from 'custom-card-helpers';
 import { removeDuplicates } from './extensions';
 import { ColorExtended } from '../core/colors/color-extended';
 import { HassTextTemplate } from '../core/hass-text-template';
-import { ClickAction, ClickActionData, HueLikeLightCardEntityConfigInterface, HueLikeLightCardConfigInterface, KnownIconSize, SceneConfig, SceneOrder, SceneProvider, SliderType } from './types-config';
+import { ClickAction, ClickActionData, HueLikeLightCardEntityConfigInterface, HueLikeLightCardConfigInterface, KnownIconSize, SceneConfig, SceneGroup, SceneOrder, SceneSection, SceneProvider, SliderType } from './types-config';
 import { HassSearchLightsResult, HassWsClient } from '../core/hass-ws-client';
 import { LightingData, PresetConfig } from './types-hue-preset';
 import { MaybeArray } from './types-helpers';
@@ -88,6 +88,8 @@ export class HueLikeLightCardEntityConfigCollection {
 
 export class HueLikeLightCardConfig extends HueLikeLightCardEntityConfig implements HueLikeLightCardConfigInterface {
     private _scenes: SceneConfig[] | null;
+    private _sceneSections: SceneSection[] | null = null;
+    private _sceneSectionsSource: SceneConfig[] | null = null;
     private _presets: PresetConfig[] = [];
 
     public constructor(plainConfig: HueLikeLightCardConfigInterface) {
@@ -262,6 +264,19 @@ export class HueLikeLightCardConfig extends HueLikeLightCardEntityConfig impleme
     }
 
     /**
+     * @returns trimmed text of the scene option (group, section), undefined for empty or throws exception.
+     */
+    private static getSceneText(plain: unknown, index: number, option: string): string | undefined {
+        if (plain == null)
+            return undefined;
+
+        if (typeof plain !== 'string')
+            throw new Error(`Scene on index ${index} has invalid '${option}' value '${plain}'. Text is expected.`);
+
+        return plain.trim() || undefined;
+    }
+
+    /**
      * @returns SceneConfig - parse from passed plain config value.
      * @param plain Plain value of one scene from config
      * @param index Index of value in array (for error message purposes)
@@ -281,6 +296,8 @@ export class HueLikeLightCardConfig extends HueLikeLightCardEntityConfig impleme
         result.color = plain.color;
         result.activation = plain.activation;
         result.activationData = plain.activationData;
+        result.group = HueLikeLightCardConfig.getSceneText(plain.group, index, 'group');
+        result.section = HueLikeLightCardConfig.getSceneText(plain.section, index, 'section');
 
         return result;
     }
@@ -298,6 +315,58 @@ export class HueLikeLightCardConfig extends HueLikeLightCardEntityConfig impleme
     public get scenes() {
         return this._scenes || [];
     }
+
+    /**
+     * @returns Sections of scenes for Hue Screen (in order of their first scene, scenes without section first).
+     * Scenes with the same group are merged into one SceneGroup (placed at the position of its first scene).
+     */
+    public getSceneSections(): SceneSection[] {
+        // cached, so the group tiles get the same SceneGroup instances on every render
+        if (this._sceneSections && this._sceneSectionsSource === this._scenes)
+            return this._sceneSections;
+
+        const noSection: SceneSection = { items: [] };
+        const sections = new Map<string, SceneSection>();
+        const groups = new Map<string, SceneGroup>();
+        this.scenes.forEach(scene => {
+            let section = noSection;
+            if (scene.section) {
+                section = sections.get(scene.section) ?? { title: scene.section, items: [] };
+                sections.set(scene.section, section);
+            }
+
+            if (!scene.group) {
+                section.items.push(scene);
+                return;
+            }
+
+            const key = JSON.stringify([scene.section, scene.group]);
+            let group = groups.get(key);
+            if (!group) {
+                group = new SceneGroup(scene.group, scene.section);
+                groups.set(key, group);
+                section.items.push(group);
+            }
+            group.scenes.push(scene);
+        });
+
+        const result = noSection.items.length ? [noSection, ...sections.values()] : [...sections.values()];
+        this._sceneSections = result;
+        this._sceneSectionsSource = this._scenes;
+        return result;
+    }
+
+    /**
+     * Renames scene group in scenes of this config.
+     * @returns the renamed group
+     */
+    public renameSceneGroup(group: SceneGroup, newName: string): SceneGroup {
+        group.scenes.forEach(scene => scene.group = newName);
+        this._sceneSections = null;
+
+        return new SceneGroup(newName, group.section, group.scenes);
+    }
+
     public readonly sceneOrder: SceneOrder;
     public readonly sceneProvider: SceneProvider[];
     public readonly offClickAction: ClickAction;

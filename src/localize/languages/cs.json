@@ -4,6 +4,8 @@
   "card.description.oneLightOn": "1 světlo je zapnuté",
   "card.description.someLightsAreOn": "Počet zapnutých světel: %s",
   "dialog.lights": "Světla",
+  "dialog.renameGroup": "Přejmenovat skupinu",
+  "dialog.renameGroupFailed": "Skupinu se nepodařilo přejmenovat",
   "dialog.scenes": "Moje scény",
   "effects.candle": "Svíčka",
   "effects.fireplace": "Ohniště",

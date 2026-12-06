@@ -1,0 +1,67 @@
+import { HomeAssistant } from 'custom-card-helpers';
+
+/**
+ * Renames scene group in the dashboard config (storage mode), so the new name is kept.
+ */
+export class SceneGroupRenamer {
+    private static readonly CardType = 'custom:hue-like-light-card';
+
+    /**
+     * Renames the group in the config of current dashboard and saves it.
+     * @param sceneEntities Scenes of the group - only cards with these scenes are changed.
+     * @throws Error when the dashboard cannot be loaded or saved, or the card is not found.
+     */
+    public static async saveToDashboard(hass: HomeAssistant, sceneEntities: string[], section: string | undefined, oldName: string, newName: string) {
+        const dashboard = window.location.pathname.split('/')[1];
+        const urlPath = dashboard === 'lovelace' ? null : dashboard;
+
+        const config = await hass.callWS<Record<string, unknown>>({ type: 'lovelace/config', url_path: urlPath });
+        const changed = SceneGroupRenamer.renameInConfig(config, sceneEntities, section, oldName, newName);
+        if (!changed)
+            throw new Error(`Scene group '${oldName}' not found in the config of dashboard '${dashboard}'.`);
+
+        await hass.callWS({ type: 'lovelace/config/save', url_path: urlPath, config: config });
+    }
+
+    /**
+     * Renames the group in all hue-like-light-cards of the config (recursively), which contain some of the passed scenes in this group.
+     * @returns number of changed scenes
+     */
+    public static renameInConfig(config: unknown, sceneEntities: string[], section: string | undefined, oldName: string, newName: string): number {
+        if (Array.isArray(config)) {
+            return config.reduce((count: number, item) => count + SceneGroupRenamer.renameInConfig(item, sceneEntities, section, oldName, newName), 0);
+        }
+        if (!config || typeof config !== 'object') {
+            return 0;
+        }
+
+        const obj = config as Record<string, unknown>;
+        if (obj.type === SceneGroupRenamer.CardType && Array.isArray(obj.scenes)) {
+            return SceneGroupRenamer.renameInScenes(obj.scenes, sceneEntities, section, oldName, newName);
+        }
+
+        return Object.values(obj).reduce((count: number, value) => count + SceneGroupRenamer.renameInConfig(value, sceneEntities, section, oldName, newName), 0);
+    }
+
+    private static renameInScenes(scenes: unknown[], sceneEntities: string[], section: string | undefined, oldName: string, newName: string): number {
+        // only the card containing scenes of this group
+        const isThisCard = scenes.some(s => s && typeof s === 'object' && sceneEntities.includes((s as Record<string, unknown>).entity as string));
+        if (!isThisCard)
+            return 0;
+
+        const text = (value: unknown) => typeof value === 'string' ? value.trim() || undefined : undefined;
+        let count = 0;
+        scenes.forEach(s => {
+            if (!s || typeof s !== 'object')
+                return;
+
+            const scene = s as Record<string, unknown>;
+            if (text(scene.group) === oldName && text(scene.section) === section) {
+                scene.group = newName;
+                count++;
+            }
+        });
+
+        return count;
+    }
+}

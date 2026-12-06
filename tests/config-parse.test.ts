@@ -1,6 +1,6 @@
 import { HueLikeLightCardConfig } from '../src/types/config';
 import { Consts } from '../src/types/consts';
-import { HueLikeLightCardConfigInterface, KnownIconSize, SceneProvider } from '../src/types/types-config';
+import { HueLikeLightCardConfigInterface, KnownIconSize, SceneConfig, SceneGroup, SceneProvider } from '../src/types/types-config';
 
 describe('Config parse', () => {
     it('parse default config', () => {
@@ -105,5 +105,99 @@ describe('Config parse', () => {
         });
 
         expect(config.liveUpdate).toBe(false);
+    });
+
+    // Scene groups and sections
+    it('parse scene group and section', () => {
+        const config = new HueLikeLightCardConfig({
+            entity: 'light.test',
+            scenes: [
+                'scene.a',
+                { entity: 'scene.b', group: '  Winter  ', section: ' Desk ' } as SceneConfig,
+                { entity: 'scene.c', group: '', section: '' } as SceneConfig
+            ]
+        });
+
+        expect(config.scenes.map(s => s.group)).toStrictEqual([undefined, 'Winter', undefined]);
+        expect(config.scenes.map(s => s.section)).toStrictEqual([undefined, 'Desk', undefined]);
+    });
+
+    it('parse invalid scene group', () => {
+        expect(() => new HueLikeLightCardConfig({
+            entity: 'light.test',
+            scenes: [{ entity: 'scene.a', group: 5 } as unknown as SceneConfig]
+        })).toThrow('invalid \'group\'');
+    });
+
+    it('get scene sections merges groups at the position of the first scene', () => {
+        const config = new HueLikeLightCardConfig({
+            entity: 'light.test',
+            scenes: [
+                { entity: 'scene.a' } as SceneConfig,
+                { entity: 'scene.x1', group: 'X' } as SceneConfig,
+                { entity: 'scene.b' } as SceneConfig,
+                { entity: 'scene.y1', group: 'Y' } as SceneConfig,
+                { entity: 'scene.x2', group: 'X' } as SceneConfig
+            ]
+        });
+
+        const sections = config.getSceneSections();
+        expect(sections.length).toBe(1);
+        expect(sections[0].title).toBeUndefined();
+        const items = sections[0].items;
+        expect(items.map(i => i instanceof SceneGroup ? 'group:' + i.title : i.entity))
+            .toStrictEqual(['scene.a', 'group:X', 'scene.b', 'group:Y']);
+        expect((items[1] as SceneGroup).scenes.map(s => s.entity)).toStrictEqual(['scene.x1', 'scene.x2']);
+
+        // same instances on repeated call
+        expect(config.getSceneSections()).toBe(sections);
+    });
+
+    it('get scene sections - scenes without section first, groups per section', () => {
+        const config = new HueLikeLightCardConfig({
+            entity: 'light.test',
+            scenes: [
+                { entity: 'scene.d1', section: 'Desk' } as SceneConfig,
+                { entity: 'scene.d2', section: 'Desk', group: 'Basic' } as SceneConfig,
+                { entity: 'scene.a' } as SceneConfig,
+                { entity: 'scene.r1', section: 'Room', group: 'Basic' } as SceneConfig,
+                { entity: 'scene.d3', section: 'Desk', group: 'Basic' } as SceneConfig
+            ]
+        });
+
+        const sections = config.getSceneSections();
+        expect(sections.map(x => x.title)).toStrictEqual([undefined, 'Desk', 'Room']);
+        expect(sections.map(x => x.items.map(i => i instanceof SceneGroup ? 'group:' + i.title + ':' + i.scenes.length : i.entity)))
+            .toStrictEqual([['scene.a'], ['scene.d1', 'group:Basic:2'], ['group:Basic:1']]);
+    });
+
+    it('rename scene group', () => {
+        const config = new HueLikeLightCardConfig({
+            entity: 'light.test',
+            scenes: [
+                { entity: 'scene.d1', section: 'Desk', group: 'Basic' } as SceneConfig,
+                { entity: 'scene.r1', section: 'Room', group: 'Basic' } as SceneConfig
+            ]
+        });
+
+        const sections = config.getSceneSections();
+        const group = sections[0].items[0] as SceneGroup;
+        const renamed = config.renameSceneGroup(group, 'Defaults');
+
+        expect(renamed.title).toBe('Defaults');
+        expect(renamed.section).toBe('Desk');
+        expect(config.scenes.map(s => s.group)).toStrictEqual(['Defaults', 'Basic']);
+
+        // cache is invalidated
+        expect(config.getSceneSections()).not.toBe(sections);
+    });
+
+    it('get scene sections without groups returns all scenes', () => {
+        const config = new HueLikeLightCardConfig({
+            entity: 'light.test',
+            scenes: ['scene.a', 'scene.b']
+        });
+
+        expect(config.getSceneSections()[0].items.map(i => (i as SceneConfig).entity)).toStrictEqual(['scene.a', 'scene.b']);
     });
 });

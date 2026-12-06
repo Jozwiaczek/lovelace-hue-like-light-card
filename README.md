@@ -808,6 +808,22 @@ If you want to hide scenes completely, you can set the option to empty list <cod
     <td>Data for <code>activation</code> service.**</td>
   </tr>
   <tr>
+    <td><code>group</code></td>
+    <td>string</td>
+    <td>no</td>
+    <td>1.13.0</td>
+    <td>-</td>
+    <td>Name of the <a href="#scene-groups">scene group</a> this scene belongs to</td>
+  </tr>
+  <tr>
+    <td><code>section</code></td>
+    <td>string</td>
+    <td>no</td>
+    <td>1.13.0</td>
+    <td>-</td>
+    <td>Title of the <a href="#scene-groups">section</a> this scene is shown in</td>
+  </tr>
+  <tr>
     <td colspan="6">
       <i>* If the scene name begins with the same text as the card title is, this text is removed.</i>
     </td>
@@ -841,6 +857,34 @@ For the best experience, please fill in both `icon` and `color` for all scenes.
 Hue screen will load `entity_picture` from entity itself.<br/>
 You can set custom image as `entity_picture` using the `customize_glob` option in [HA configuration](https://www.home-assistant.io/docs/configuration/customizing-devices/#manual-customization).<br/>
 As an inspiration look at [this project](https://github.com/mattmon/hue-scene-icons) containing OG hue icons and default config for english scene names.
+
+### Scene groups
+*Since version 1.13.0*
+
+Scenes with the same `group` are shown in [Hue Screen](#hue-screen) as one tile with a collage of their pictures (like the scene collections in the official Hue app).
+Tapping the tile opens a panel with the scenes of the group, tapping outside the panel (or the back button) closes it.
+The group tile is placed at the position of its first scene.
+
+Scenes and groups can be split into titled sections with `section` (e.g. for the zones of the room). Scenes without section are shown first, under the default title.
+
+Administrators can rename a group with the pencil button in the panel. The new name is saved to the dashboard config (only dashboards managed in UI).
+
+```yaml
+type: custom:hue-like-light-card
+...
+scenes:
+  - scene.office_natural_light
+  - entity: scene.office_read
+    group: Defaults
+  - entity: scene.office_relax
+    group: Defaults
+  - entity: scene.office_spellbound
+    group: Halloween
+  - entity: scene.office_desk_read
+    section: Desk
+  - entity: scene.office_desk_relax
+    section: Desk
+```
 
 ### Scenes detection
 Automatic scene detection will take place when no scenes are configured.

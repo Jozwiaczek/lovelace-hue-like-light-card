@@ -10,7 +10,7 @@ import { HueLikeLightCardConfig, HueLikeLightCardEntityConfigCollection } from '
 import { Consts } from '../types/consts';
 import { HaDialog } from '../types/types-hass';
 import { ThemeHelper } from '../types/theme-helper';
-import { SceneConfig, SceneProvider } from '../types/types-config';
+import { SceneConfig, SceneGroup, SceneProvider } from '../types/types-config';
 import { PresetConfig } from '../types/types-hue-preset';
 import { HueDialogScenePresetTile } from './dialog-scene-preset-tile';
 import { IdLitElement } from '../core/id-lit-element';
@@ -26,6 +26,11 @@ import { ActionHandler } from '../core/action-handler';
 import { DisplayObserver } from '../core/display-observer';
 import { HueDialogSceneHATile } from './dialog-scene-ha-tile';
 import { horizontalScroll } from '../directives/horizontal-scroll';
+import { SceneGroupRenamer } from '../core/scene-group-renamer';
+import { ConsoleLogger } from '../core/console-logger';
+import { HueDialogSceneGroupTile, ISceneGroupOpenEventDetail } from './dialog-scene-group-tile';
+
+const log = new ConsoleLogger('HueDialog');
 
 @customElement(HueDialog.ElementName)
 export class HueDialog extends IdLitElement {
@@ -174,6 +179,101 @@ export class HueDialog extends IdLitElement {
     private afterSceneTileActivated(ev: CustomEvent<ITileEventDetail>) {
         // scroll to selected scene
         HueDialog.tileScrollTo(ev.detail.tileElement);
+    }
+
+    //#endregion
+
+    //#region Scene groups
+
+    private _openedSceneGroup: SceneGroup | null = null;
+    private _sceneGroupStep: HueHistoryStep | undefined;
+    private _renamingSceneGroup = false;
+    private _sceneGroupError: string | null = null;
+
+    private onSceneGroupOpen(ev: CustomEvent<ISceneGroupOpenEventDetail>) {
+        const group = ev.detail.group;
+
+        // open with history (back button closes the group panel)
+        this._sceneGroupStep = new HueHistoryStep(
+            () => this.setOpenedSceneGroup(group),
+            () => this.setOpenedSceneGroup(null),
+            HueDialogSceneGroupTile.ElementName
+        );
+        HueHistoryStateManager.instance.addStep(this._sceneGroupStep);
+    }
+
+    private onSceneGroupOverlayClick(ev: Event) {
+        // close only when clicked outside the panel
+        if (ev.target === ev.currentTarget) {
+            this.closeSceneGroup();
+        }
+    }
+
+    private closeSceneGroup() {
+        if (this._sceneGroupStep) {
+            HueHistoryStateManager.instance.goBefore(this._sceneGroupStep);
+            this._sceneGroupStep = undefined;
+        }
+    }
+
+    private setOpenedSceneGroup(group: SceneGroup | null) {
+        this._openedSceneGroup = group;
+        this._renamingSceneGroup = false;
+        this._sceneGroupError = null;
+        this.requestUpdate('_openedSceneGroup');
+    }
+
+    private startSceneGroupRename() {
+        this._renamingSceneGroup = true;
+        this._sceneGroupError = null;
+        this.requestUpdate();
+        this.updateComplete.then(() => {
+            const input = this.renderRoot.querySelector('.scene-group-title input') as HTMLInputElement | null;
+            input?.focus();
+            input?.select();
+        });
+    }
+
+    private onSceneGroupRenameKey(ev: KeyboardEvent) {
+        ev.stopPropagation(); // don't close the dialog on Escape
+        if (ev.key === 'Enter') {
+            (ev.target as HTMLInputElement).blur();
+        }
+        else if (ev.key === 'Escape') {
+            this._renamingSceneGroup = false;
+            this.requestUpdate();
+        }
+    }
+
+    private async commitSceneGroupRename(ev: Event) {
+        const group = this._openedSceneGroup;
+        if (!this._renamingSceneGroup || !group)
+            return;
+
+        this._renamingSceneGroup = false;
+        const newName = (ev.target as HTMLInputElement).value.trim();
+        if (!newName || newName === group.title) {
+            this.requestUpdate();
+            return;
+        }
+
+        const sceneEntities = group.scenes.map(s => s.entity);
+        const renamed = this._config.renameSceneGroup(group, newName);
+        this.replaceOpenedSceneGroup(renamed);
+
+        try {
+            await SceneGroupRenamer.saveToDashboard(this._ctrl.hass, sceneEntities, group.section, group.title, newName);
+        }
+        catch (e) {
+            log.error('Renaming of scene group failed', e);
+            this.replaceOpenedSceneGroup(this._config.renameSceneGroup(renamed, group.title));
+            this._sceneGroupError = localize(this._ctrl.hass, 'dialog.renameGroupFailed');
+        }
+    }
+
+    private replaceOpenedSceneGroup(group: SceneGroup) {
+        this._openedSceneGroup = group;
+        this.requestUpdate('_openedSceneGroup');
     }
 
     //#endregion
@@ -506,6 +606,78 @@ export class HueDialog extends IdLitElement {
         min-height: 100px;
     }
 
+    /* Scene group panel */
+    .scene-group-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: ${HueDialog.haPadding}px;
+        background: rgba(0, 0, 0, .5);
+        -webkit-backdrop-filter: blur(24px);
+        backdrop-filter: blur(24px);
+        animation: scene-group-fade .2s ease-out;
+    }
+    .scene-group-panel {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 500px;
+        padding: ${HueDialog.haPadding}px 0 ${HueDialog.haPadding - HueDialog.tileGap}px;
+        border-radius: 24px;
+        background: var(--ha-dialog-surface-background, var(--card-background-color));
+        background: color-mix(in srgb, var(--ha-dialog-surface-background, var(--card-background-color)) 92%, white);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, .4);
+        animation: scene-group-zoom .2s ease-out;
+    }
+    .scene-group-panel .tile-scroller {
+        margin: 0;
+    }
+    .scene-group-title {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 48px;
+        padding: 0 ${HueDialog.haPadding - 8}px 0 ${HueDialog.haPadding}px;
+        font-size: 20px;
+        font-weight: 500;
+        color: var(--mdc-dialog-heading-ink-color, ${unsafeCSS(Consts.ThemePrimaryTextColorVar)});
+    }
+    .scene-group-title .name {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .scene-group-title input {
+        flex: 1;
+        min-width: 0;
+        font: inherit;
+        color: inherit;
+        background: rgba(255, 255, 255, .08);
+        border: none;
+        border-radius: 8px;
+        padding: 6px 8px;
+        outline: 2px solid var(--primary-color);
+    }
+    .scene-group-title .rename {
+        border-radius: 50%;
+        background: rgba(255, 255, 255, .08);
+        --mdc-icon-size: 20px;
+    }
+    .scene-group-error {
+        padding: 0 ${HueDialog.haPadding}px;
+        color: var(--error-color);
+        font-size: 14px;
+    }
+    @keyframes scene-group-fade {
+        from { opacity: 0; }
+    }
+    @keyframes scene-group-zoom {
+        from { transform: scale(.92); }
+    }
+
     /* Light tiles */
     .tile-scroller.light-tiles{
         transition: ${unsafeCSS(Consts.TransitionDefault)};
@@ -702,17 +874,40 @@ export class HueDialog extends IdLitElement {
 
         const cardTitle = this._config.getTitle(this._ctrl).resolveToString(this._ctrl.hass);
         const mdiClose = 'mdi:close';
-        const sceneTiles: ({ kind: 'scene', config: SceneConfig } | { kind: 'preset', config: PresetConfig })[] = [];
+        type SceneTile = { kind: 'scene', config: SceneConfig } | { kind: 'group', group: SceneGroup } | { kind: 'preset', config: PresetConfig };
+        const openedGroup = this._openedSceneGroup;
+        const toTile = (item: SceneConfig | SceneGroup): SceneTile => item instanceof SceneGroup
+            ? { kind: 'group', group: item }
+            : { kind: 'scene', config: item };
+
+        // scene sections (titled sections are shown after the default one)
+        const sceneSections: { title?: string, tiles: SceneTile[] }[] = [];
         this._config.sceneProvider.forEach(provider => {
             if (provider === SceneProvider.HaScenes) {
-                sceneTiles.push(...this._config.scenes.map(sceneConfig => ({ kind: 'scene' as const, config: sceneConfig })));
+                this._config.getSceneSections().forEach(section => {
+                    const tiles = section.items.map(toTile);
+                    const existing = !section.title && sceneSections.find(x => !x.title);
+                    if (existing) {
+                        existing.tiles.push(...tiles);
+                    }
+                    else {
+                        sceneSections.push({ title: section.title, tiles });
+                    }
+                });
             }
             else if (provider === SceneProvider.ScenePresets) {
-                sceneTiles.push(...this._config.presets.map(presetConfig => ({ kind: 'preset' as const, config: presetConfig })));
+                const tiles = this._config.presets.map(presetConfig => ({ kind: 'preset' as const, config: presetConfig }));
+                const defaultSection = sceneSections.find(x => !x.title);
+                if (defaultSection) {
+                    defaultSection.tiles.push(...tiles);
+                }
+                else {
+                    sceneSections.push({ tiles });
+                }
             }
         });
 
-        const renderSceneTile = (tile: { kind: 'scene', config: SceneConfig } | { kind: 'preset', config: PresetConfig }) => {
+        const renderSceneTile = (tile: SceneTile) => {
             if (tile.kind === 'scene') {
                 return html`<${unsafeStatic(HueDialogSceneHATile.ElementName)}
                                 .cardTitle=${cardTitle}
@@ -722,6 +917,14 @@ export class HueDialog extends IdLitElement {
                                 .actionHandler=${this._actionHandler}>
                             </${unsafeStatic(HueDialogSceneHATile.ElementName)}>`;
             }
+            else if (tile.kind === 'group') {
+                return html`<${unsafeStatic(HueDialogSceneGroupTile.ElementName)}
+                                .group=${tile.group}
+                                @group-open=${(e: CustomEvent<ISceneGroupOpenEventDetail>) => this.onSceneGroupOpen(e)}
+                                .hass=${this._ctrl.hass}
+                                .actionHandler=${this._actionHandler}>
+                            </${unsafeStatic(HueDialogSceneGroupTile.ElementName)}>`;
+            }
             else if (tile.kind === 'preset') {
                 return html`<${unsafeStatic(HueDialogScenePresetTile.ElementName)}
                                 .presetConfig=${tile.config}
@@ -730,10 +933,39 @@ export class HueDialog extends IdLitElement {
                                 .hass=${this._ctrl.hass}
                                 .actionHandler=${this._actionHandler}>
                             </${unsafeStatic(HueDialogScenePresetTile.ElementName)}>`;
-            } 
+            }
 
             return nothing;
         };
+
+        // opened scene group - shown as a panel over the blurred dialog (like scene collections in the Hue app)
+        const groupTiles: SceneTile[] = openedGroup ? openedGroup.scenes.map(toTile) : [];
+        const canRename = !!this._ctrl.hass?.user?.is_admin;
+        const groupName = this._renamingSceneGroup
+            ? html`<input .value=${openedGroup?.title ?? ''}
+                    aria-label=${localize(this._ctrl.hass, 'dialog.renameGroup')}
+                    @keydown=${(e: KeyboardEvent) => this.onSceneGroupRenameKey(e)}
+                    @blur=${(e: Event) => this.commitSceneGroupRename(e)} />`
+            : html`<span class='name'>${openedGroup?.title}</span>`;
+        const groupRename = canRename && !this._renamingSceneGroup
+            ? html`<ha-icon-button class='rename' .label=${localize(this._ctrl.hass, 'dialog.renameGroup')} @click=${() => this.startSceneGroupRename()}><ha-icon icon='mdi:pencil'></ha-icon></ha-icon-button>`
+            : nothing;
+        const groupPanel = openedGroup
+            ? html`<div class='scene-group-overlay' @click=${(e: Event) => this.onSceneGroupOverlayClick(e)}>
+                    <div class='scene-group-panel'>
+                        <div class='scene-group-title'>${groupName}${groupRename}</div>
+                        ${this._sceneGroupError ? html`<div class='scene-group-error'>${this._sceneGroupError}</div>` : nothing}
+                        <div class='tile-scroller' ${horizontalScroll()}>
+                            <div class='tiles'>
+                                ${(groupTiles.map((tile, i) => i % 2 === 1 ? nothing : renderSceneTile(tile)))}
+                            </div>
+                            <div class='tiles'>
+                                ${(groupTiles.map((tile, i) => i % 2 === 0 ? nothing : renderSceneTile(tile)))}
+                            </div>
+                        </div>
+                    </div>
+                </div>`
+            : nothing;
 
         /* eslint-disable @/indent */
         return html`
@@ -771,17 +1003,18 @@ export class HueDialog extends IdLitElement {
             'content': true,
             'detail-active': !!this._selectedLights.length
         })}" tabindex="-1" dialogInitialFocus>
+            ${sceneSections.map((section, i) => html`
             <div class='header detail-hide'>
-                <div class='title'>${sceneTiles.length ? localize(this._ctrl.hass, 'dialog.scenes') : nothing}</div>
+                <div class='title'>${section.title ?? (i === 0 && section.tiles.length ? localize(this._ctrl.hass, 'dialog.scenes') : nothing)}</div>
             </div>
             <div class='tile-scroller scene-tiles detail-hide' ${horizontalScroll()}>
                 <div class='tiles'>
-                    ${(sceneTiles.map((tile, i) => i % 2 === 1 ? nothing : renderSceneTile(tile)))}
+                    ${(section.tiles.map((tile, j) => j % 2 === 1 ? nothing : renderSceneTile(tile)))}
                 </div>
                 <div class='tiles'>
-                    ${(sceneTiles.map((tile, i) => i % 2 === 0 ? nothing : renderSceneTile(tile)))}
+                    ${(section.tiles.map((tile, j) => j % 2 === 0 ? nothing : renderSceneTile(tile)))}
                 </div>
-            </div>
+            </div>`)}
 
             <div class='header detail-hide'>
                 <div class='title'>${localize(this._ctrl.hass, 'dialog.lights')}</div>
@@ -803,6 +1036,7 @@ export class HueDialog extends IdLitElement {
                 </div>
             </div>
           </div>
+          ${groupPanel}
         </ha-dialog>
         `;
         /* eslint-enable @/indent */

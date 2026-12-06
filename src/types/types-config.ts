@@ -82,6 +82,12 @@ export class SceneConfig {
     public color?: string;
     // TODO: add posibility to set color gradient
 
+    /** Group of the scene - scenes with the same group (in the same section) are shown under one group tile. */
+    public group?: string;
+
+    /** Section of the scene - scenes are shown in Hue Screen in titled sections (e.g. zones of the room). */
+    public section?: string;
+
     public activation?: string;
     public activationData?: Record<string, unknown>;
 
@@ -111,6 +117,29 @@ export class SceneConfig {
 
         return result;
     }
+}
+
+/**
+ * Scenes sharing the same `group` (in one section) - shown as one group tile in Hue Screen.
+ */
+export class SceneGroup {
+    public constructor(title: string, section?: string, scenes: SceneConfig[] = []) {
+        this.title = title;
+        this.section = section;
+        this.scenes = scenes;
+    }
+
+    public readonly title: string;
+    public readonly section?: string;
+    public readonly scenes: SceneConfig[];
+}
+
+/**
+ * Titled section of scenes and scene groups in Hue Screen.
+ */
+export interface SceneSection {
+    title?: string;
+    items: (SceneConfig | SceneGroup)[];
 }
 
 export class SceneData {
