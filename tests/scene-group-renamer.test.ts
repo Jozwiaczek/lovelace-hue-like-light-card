@@ -50,6 +50,25 @@ describe('SceneGroupRenamer', () => {
         expect(config.views[0].sections[0].cards[0].cards[0].scenes[4]).toStrictEqual({ entity: 'scene.o1', group: 'Misc' });
     });
 
+    it('does not rename the group in another card sharing some scenes', () => {
+        const config = {
+            cards: [
+                {
+                    type: 'custom:hue-like-light-card',
+                    scenes: [{ entity: 'scene.s1', group: 'Basic' }, { entity: 'scene.s2', group: 'Basic' }]
+                },
+                {
+                    // shares scene.s1 and the group name, but its group has other scenes
+                    type: 'custom:hue-like-light-card',
+                    scenes: [{ entity: 'scene.s1', group: 'Basic' }, { entity: 'scene.x', group: 'Basic' }]
+                }
+            ]
+        };
+
+        expect(SceneGroupRenamer.renameInConfig(config, ['scene.s1', 'scene.s2'], undefined, 'Basic', 'Defaults')).toBe(2);
+        expect(config.cards[1].scenes).toStrictEqual([{ entity: 'scene.s1', group: 'Basic' }, { entity: 'scene.x', group: 'Basic' }]);
+    });
+
     it('returns 0 when the group is not found', () => {
         expect(SceneGroupRenamer.renameInConfig(dashboard(), ['scene.x'], 'Desk', 'Basic', 'Defaults')).toBe(0);
     });

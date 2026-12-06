@@ -44,24 +44,18 @@ export class SceneGroupRenamer {
     }
 
     private static renameInScenes(scenes: unknown[], sceneEntities: string[], section: string | undefined, oldName: string, newName: string): number {
-        // only the card containing scenes of this group
-        const isThisCard = scenes.some(s => s && typeof s === 'object' && sceneEntities.includes((s as Record<string, unknown>).entity as string));
+        const text = (value: unknown) => typeof value === 'string' ? value.trim() || undefined : undefined;
+        const groupScenes = scenes.filter(s => s && typeof s === 'object'
+            && text((s as Record<string, unknown>).group) === oldName
+            && text((s as Record<string, unknown>).section) === section) as Record<string, unknown>[];
+
+        // only the card whose group has exactly these scenes (another card can share some scenes and the group name)
+        const entities = new Set(groupScenes.map(s => s.entity));
+        const isThisCard = entities.size === new Set(sceneEntities).size && sceneEntities.every(e => entities.has(e));
         if (!isThisCard)
             return 0;
 
-        const text = (value: unknown) => typeof value === 'string' ? value.trim() || undefined : undefined;
-        let count = 0;
-        scenes.forEach(s => {
-            if (!s || typeof s !== 'object')
-                return;
-
-            const scene = s as Record<string, unknown>;
-            if (text(scene.group) === oldName && text(scene.section) === section) {
-                scene.group = newName;
-                count++;
-            }
-        });
-
-        return count;
+        groupScenes.forEach(scene => scene.group = newName);
+        return groupScenes.length;
     }
 }

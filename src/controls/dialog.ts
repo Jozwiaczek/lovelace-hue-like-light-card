@@ -191,15 +191,23 @@ export class HueDialog extends IdLitElement {
     private _sceneGroupError: string | null = null;
 
     private onSceneGroupOpen(ev: CustomEvent<ISceneGroupOpenEventDetail>) {
-        const group = ev.detail.group;
+        let group = ev.detail.group;
 
-        // open with history (back button closes the group panel)
-        this._sceneGroupStep = new HueHistoryStep(
-            () => this.setOpenedSceneGroup(group),
-            () => this.setOpenedSceneGroup(null),
+        // open with history (back button closes the group panel, forward opens it again)
+        const step: HueHistoryStep = new HueHistoryStep(
+            () => {
+                this._sceneGroupStep = step;
+                this.setOpenedSceneGroup(group);
+            },
+            () => {
+                this._sceneGroupStep = undefined;
+                // shortcut: a rename failing after this exit leaves the new title for forward, until reload
+                group = this._openedSceneGroup ?? group; // keep a rename for forward
+                this.setOpenedSceneGroup(null);
+            },
             HueDialogSceneGroupTile.ElementName
         );
-        HueHistoryStateManager.instance.addStep(this._sceneGroupStep);
+        HueHistoryStateManager.instance.addStep(step);
     }
 
     private onSceneGroupOverlayClick(ev: Event) {
@@ -210,9 +218,9 @@ export class HueDialog extends IdLitElement {
     }
 
     private closeSceneGroup() {
+        // step exit clears _sceneGroupStep
         if (this._sceneGroupStep) {
             HueHistoryStateManager.instance.goBefore(this._sceneGroupStep);
-            this._sceneGroupStep = undefined;
         }
     }
 
@@ -266,8 +274,12 @@ export class HueDialog extends IdLitElement {
         }
         catch (e) {
             log.error('Renaming of scene group failed', e);
-            this.replaceOpenedSceneGroup(this._config.renameSceneGroup(renamed, group.title));
-            this._sceneGroupError = localize(this._ctrl.hass, 'dialog.renameGroupFailed');
+            const reverted = this._config.renameSceneGroup(renamed, group.title);
+            // the panel could be closed or show another group in the meantime
+            if (this._openedSceneGroup === renamed) {
+                this.replaceOpenedSceneGroup(reverted);
+                this._sceneGroupError = localize(this._ctrl.hass, 'dialog.renameGroupFailed');
+            }
         }
     }
 
