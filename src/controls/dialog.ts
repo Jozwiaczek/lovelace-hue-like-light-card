@@ -472,6 +472,8 @@ export class HueDialog extends IdLitElement {
 
     private static readonly headerMargin = 8;
     private static readonly tileGap = 10;
+    // shortcut: 3 tiles (dialog-tile width 85px) fit a ~320px phone, recheck when the tile width changes
+    private static readonly oneRowMaxTiles = 3;
     private static readonly haPadding = 24;
 
     public static override get styles() {
@@ -955,6 +957,12 @@ export class HueDialog extends IdLitElement {
             return nothing;
         };
 
+        // up to 3 tiles fit one row even on a phone, more tiles scroll in two rows
+        const renderSceneTileRows = (tiles: SceneTile[]) => tiles.length <= HueDialog.oneRowMaxTiles
+            ? html`<div class='tiles'>${tiles.map(tile => renderSceneTile(tile))}</div>`
+            : html`<div class='tiles'>${tiles.map((tile, i) => i % 2 === 1 ? nothing : renderSceneTile(tile))}</div>
+                <div class='tiles'>${tiles.map((tile, i) => i % 2 === 0 ? nothing : renderSceneTile(tile))}</div>`;
+
         // opened scene group - shown as a panel over the blurred dialog (like scene collections in the Hue app)
         const groupTiles: SceneTile[] = openedGroup ? openedGroup.scenes.map(toTile) : [];
         const canRename = !!this._ctrl.hass?.user?.is_admin;
@@ -973,12 +981,7 @@ export class HueDialog extends IdLitElement {
                         <div class='scene-group-title'>${groupName}${groupRename}</div>
                         ${this._sceneGroupError ? html`<div class='scene-group-error'>${this._sceneGroupError}</div>` : nothing}
                         <div class='tile-scroller' ${horizontalScroll()}>
-                            <div class='tiles'>
-                                ${(groupTiles.map((tile, i) => i % 2 === 1 ? nothing : renderSceneTile(tile)))}
-                            </div>
-                            <div class='tiles'>
-                                ${(groupTiles.map((tile, i) => i % 2 === 0 ? nothing : renderSceneTile(tile)))}
-                            </div>
+                            ${renderSceneTileRows(groupTiles)}
                         </div>
                     </div>
                 </div>`
@@ -1025,12 +1028,7 @@ export class HueDialog extends IdLitElement {
                 <div class='title'>${section.title ?? (i === 0 && section.tiles.length ? localize(this._ctrl.hass, 'dialog.scenes') : nothing)}</div>
             </div>
             <div class='tile-scroller scene-tiles detail-hide' ${horizontalScroll()}>
-                <div class='tiles'>
-                    ${(section.tiles.map((tile, j) => j % 2 === 1 ? nothing : renderSceneTile(tile)))}
-                </div>
-                <div class='tiles'>
-                    ${(section.tiles.map((tile, j) => j % 2 === 0 ? nothing : renderSceneTile(tile)))}
-                </div>
+                ${renderSceneTileRows(section.tiles)}
             </div>`)}
 
             <div class='header detail-hide'>
